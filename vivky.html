@@ -32,6 +32,7 @@ button:disabled{opacity:.35;cursor:default}
 .p{color:var(--g)}.o{color:var(--m)}.a{color:var(--r)}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
 summary{cursor:pointer;font-weight:600;color:var(--a)}
+.pic{width:100%;border-radius:8px;display:block;margin-top:4px}
 #err{color:var(--r);font-size:14px;min-height:20px;margin-top:8px}
 </style></head><body><div class="w" id="app"></div>
 <script type="module">
@@ -98,23 +99,26 @@ function login(){
   draw();
 }
 
+const pick=()=>new Promise(r=>{const i=document.createElement("input");i.type="file";i.accept="image/*";i.capture="user";i.onchange=()=>r(i.files[0]);i.click()});
+const shrink=f=>new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const k=Math.min(1,320/im.width),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.6))};im.onerror=no;im.src=u});
+const pic=(p,l)=>p?`<div><div class="m">${l}</div><img class="pic" src="${p}" alt="${l} photo"></div>`:"";
 function servant(u){
   clear();
   $.innerHTML=`${bar(u)}<div class="card"><div class="hd"><h2>Aaj</h2><span id="b"></span></div>
   <div class="row" style="margin:12px 0"><div><div class="m">In</div><div class="big" id="i">--</div></div><div><div class="m">Out</div><div class="big" id="o">--</div></div></div>
-  <div class="row"><button class="g" id="ci">Check in</button><button class="r" id="co">Check out</button></div><div id="err"></div></div>
+  <div class="row"><button class="g" id="ci">Check in 📷</button><button class="r" id="co">Check out 📷</button></div><div class="m" style="margin-top:8px">Check in aur check out par selfie khichni hogi.</div><div class="row" id="pics" style="margin-top:10px"></div><div id="err"></div></div>
   <div class="card"><h2>Is mahine</h2><div id="g"></div></div>`;
   bindOut();
   const ref=doc(db,"attendance",`${u.id}_${today}`);
   unsubs.push(onSnapshot(query(collection(db,"attendance"),where("uid","==",u.id),where("month","==",mon)),sn=>{
     const recs=sn.docs.map(d=>d.data()),s=stats(u,recs),t=s.t;
     document.getElementById("b").innerHTML=badge(t);
-    document.getElementById("i").textContent=tm(t?.in);document.getElementById("o").textContent=tm(t?.out);
+    document.getElementById("i").textContent=tm(t?.in);document.getElementById("o").textContent=tm(t?.out);document.getElementById("pics").innerHTML=pic(t?.inPhoto,"In")+pic(t?.outPhoto,"Out");
     document.getElementById("ci").disabled=!!t;document.getElementById("co").disabled=!t||!!t.out;
     document.getElementById("g").innerHTML=grid(s);
   },say));
-  document.getElementById("ci").onclick=()=>setDoc(ref,{uid:u.id,hostId:u.hostId,month:mon,date:today,in:Date.now(),out:null}).catch(say);
-  document.getElementById("co").onclick=()=>setDoc(ref,{out:Date.now()},{merge:true}).catch(say);
+  document.getElementById("ci").onclick=async()=>{const f=await pick();if(!f)return;try{const p=await shrink(f);await setDoc(ref,{uid:u.id,hostId:u.hostId,month:mon,date:today,in:Date.now(),out:null,inPhoto:p})}catch(e){say(e)}};
+  document.getElementById("co").onclick=async()=>{const f=await pick();if(!f)return;try{const p=await shrink(f);await setDoc(ref,{out:Date.now(),outPhoto:p},{merge:true})}catch(e){say(e)}};
 }
 
 function host(u){
@@ -128,7 +132,7 @@ function host(u){
   bindOut();
   const draw=()=>{
     document.getElementById("list").innerHTML=staff.length?staff.map(s=>{const st=stats(s,recs);
-      return`<div class="card"><div class="hd"><h2>${esc(s.name)}</h2>${badge(st.t)}</div><div class="m">In ${tm(st.t?.in)} · Out ${tm(st.t?.out)} · @${esc(s.un)}</div>${grid(st)}</div>`}).join("")
+      return`<div class="card"><div class="hd"><h2>${esc(s.name)}</h2>${badge(st.t)}</div><div class="m">In ${tm(st.t?.in)} · Out ${tm(st.t?.out)} · @${esc(s.un)}</div>${st.t?.inPhoto||st.t?.outPhoto?`<div class="row" style="margin-top:8px">${pic(st.t.inPhoto,"In")}${pic(st.t.outPhoto,"Out")}</div>`:""}${grid(st)}</div>`}).join("")
       :'<div class="card m">Abhi koi servant nahi hai. Neeche "Naya servant jodo" se add karo.</div>';
   };
   unsubs.push(onSnapshot(query(collection(db,"users"),where("hostId","==",u.id)),sn=>{staff=sn.docs.filter(d=>d.data().role==="servant").map(d=>({id:d.id,...d.data()}));draw()},say));
